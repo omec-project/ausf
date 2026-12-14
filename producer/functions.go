@@ -212,10 +212,10 @@ func eapAkaPrimePrf(ikPrime string, ckPrime string, identity string) (string, st
 
 	// MK = PRF'(IK'|CK', "EAP-AKA'"|Identity) with PRF' = T1 | T2 | ..., Tn = HMAC-SHA-256(K, Tn-1 | S | n) and
 	// n a single octet counter starting at 0x01 (RFC 5448 section 3.4.1)
-	MK := ""
+	var MK strings.Builder
 	prev := []byte{}
 	prfRounds := 208/32 + 1
-	for i := 0; i < prfRounds; i++ {
+	for i := range prfRounds {
 		// Create a new HMAC by defining the hash type and the key (as byte array)
 		h := hmac.New(sha256.New, key)
 
@@ -227,15 +227,15 @@ func eapAkaPrimePrf(ikPrime string, ckPrime string, identity string) (string, st
 		}
 
 		sha := string(h.Sum(nil))
-		MK += sha
+		MK.WriteString(sha)
 		prev = []byte(sha)
 	}
 
-	K_encr := MK[0:16]  // 0..127
-	K_aut := MK[16:48]  // 128..383
-	K_re := MK[48:80]   // 384..639
-	MSK := MK[80:144]   // 640..1151
-	EMSK := MK[144:208] // 1152..1663
+	K_encr := MK.String()[0:16]  // 0..127
+	K_aut := MK.String()[16:48]  // 128..383
+	K_re := MK.String()[48:80]   // 384..639
+	MSK := MK.String()[80:144]   // 640..1151
+	EMSK := MK.String()[144:208] // 1152..1663
 	return K_encr, K_aut, K_re, MSK, EMSK, nil
 }
 
