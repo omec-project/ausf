@@ -44,16 +44,16 @@ func TestGetNfProfile_WhenNfServicesArePresent_ThenNfServiceListIsKeyedByService
 		t.Fatalf("expected 1 entry in NfServiceList, got %d", len(nfServiceList))
 	}
 	// per TS 29.510, nfServiceList is keyed by serviceInstanceId
-	got, ok := nfServiceList[nfService.ServiceInstanceId]
+	got, ok := nfServiceList[nfService.GetServiceInstanceId()]
 	if !ok {
-		t.Fatalf("expected NfServiceList to be keyed by service instance id %q, got keys: %v", nfService.ServiceInstanceId, nfServiceList)
+		t.Fatalf("expected NfServiceList to be keyed by service instance id %q, got keys: %v", nfService.GetServiceInstanceId(), nfServiceList)
 	}
-	if got.ServiceName != nfService.ServiceName {
-		t.Errorf("expected service name %q, got %q", nfService.ServiceName, got.ServiceName)
+	if got.GetServiceName() != nfService.GetServiceName() {
+		t.Errorf("expected service name %q, got %q", nfService.GetServiceName(), got.GetServiceName())
 	}
 
 	nfServices := profile.GetNfServices()
-	if len(nfServices) != 1 || nfServices[0].ServiceName != models.SERVICENAME_NAUSF_AUTH {
+	if len(nfServices) != 1 || nfServices[0].GetServiceName() != models.SERVICENAME_NAUSF_AUTH {
 		t.Errorf("expected NfServices to contain the registered service, got: %+v", nfServices)
 	}
 }

@@ -82,11 +82,11 @@ func HandleUeAuthPostRequest(request *httpwrapper.Request) *httpwrapper.Response
 		return httpwrapper.NewResponse(http.StatusCreated, respHeader, response)
 	}
 	if problemDetails != nil {
-		stats.IncrementUeAuthStats(ausf_context.GetSelf().NfId, updateAuthenticationInfo.ServingNetworkName, "", problemDetails.GetCause())
+		stats.IncrementUeAuthStats(ausf_context.GetSelf().NfId, updateAuthenticationInfo.GetServingNetworkName(), "", problemDetails.GetCause())
 		return httpwrapper.NewResponse(int(problemDetails.GetStatus()), nil, problemDetails)
 	}
 	problemDetails = utils.ProblemDetailsUnspecified()
-	stats.IncrementUeAuthStats(ausf_context.GetSelf().NfId, updateAuthenticationInfo.ServingNetworkName, "", problemDetails.GetCause())
+	stats.IncrementUeAuthStats(ausf_context.GetSelf().NfId, updateAuthenticationInfo.GetServingNetworkName(), "", problemDetails.GetCause())
 	return httpwrapper.NewResponse(http.StatusForbidden, nil, problemDetails)
 }
 
@@ -215,8 +215,8 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 	self := ausf_context.GetSelf()
 	authInfoReq.SetAusfInstanceId(self.GetSelfID())
 
-	if updateAuthenticationInfo.HasResynchronizationInfo() {
-		logger.UeAuthPostLog.Warnln("Auts:", updateAuthenticationInfo.GetResynchronizationInfo().Auts)
+	if resynchronizationInfo, ok := updateAuthenticationInfo.GetResynchronizationInfoOk(); ok {
+		logger.UeAuthPostLog.Warnln("Auts:", resynchronizationInfo.GetAuts())
 		ausfCurrentSupi := ausf_context.GetSupiFromSuciSupiMap(supiOrSuci)
 		logger.UeAuthPostLog.Warnln(ausfCurrentSupi)
 		ausfCurrentContext := ausf_context.GetAusfUeContext(ausfCurrentSupi)
@@ -225,8 +225,8 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 			return nil, "", utils.ProblemDetailsUserNotFound()
 		}
 		logger.UeAuthPostLog.Warnln(ausfCurrentContext.Rand)
-		updateAuthenticationInfo.ResynchronizationInfo.SetRand(ausfCurrentContext.Rand)
-		logger.UeAuthPostLog.Warnln("Rand:", updateAuthenticationInfo.GetResynchronizationInfo().Rand)
+		resynchronizationInfo.SetRand(ausfCurrentContext.Rand)
+		logger.UeAuthPostLog.Warnln("Rand:", resynchronizationInfo.GetRand())
 		authInfoReq.SetResynchronizationInfo(updateAuthenticationInfo.GetResynchronizationInfo())
 	}
 
@@ -260,19 +260,20 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 	putLink := locationURI
 	// _links member name per TS 29.509 clause 6.1.6.2.3
 	linkName := ""
+	authenticationVector, _ := authInfoResult.GetAuthenticationVectorOk()
 	switch authInfoResult.GetAuthType() {
 	case models.AUTHTYPE__5_G_AKA:
 		logger.UeAuthPostLog.Infoln("use 5G AKA auth method")
 		linkName = "5g-aka"
 		putLink += "/5g-aka-confirmation"
 
-		if authInfoResult.AuthenticationVector == nil || authInfoResult.AuthenticationVector.Av5GHeAka == nil {
+		if authenticationVector == nil || authenticationVector.Av5GHeAka == nil {
 			logger.UeAuthPostLog.Warnln("UDM returned no 5G HE AKA vector")
 			return nil, "", utils.ProblemDetailsWithCause("AV generation problem", http.StatusInternalServerError, "", AV_GENERATION_PROBLEM_ERROR)
 		}
 
 		// Derive HXRES* from XRES*
-		concat := authInfoResult.AuthenticationVector.Av5GHeAka.GetRand() + authInfoResult.AuthenticationVector.Av5GHeAka.GetXresStar()
+		concat := authenticationVector.Av5GHeAka.GetRand() + authenticationVector.Av5GHeAka.GetXresStar()
 		hxresStarBytes, err := hex.DecodeString(concat)
 		if err != nil {
 			logger.Auth5gAkaComfirmLog.Warnf("decode error: %+v", err)
@@ -280,10 +281,10 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 		}
 		hxresStarAll := sha256.Sum256(hxresStarBytes)
 		hxresStar := hex.EncodeToString(hxresStarAll[16:]) // last 128 bits
-		logger.Auth5gAkaComfirmLog.Infof("XresStar = %s", authInfoResult.AuthenticationVector.Av5GHeAka.GetXresStar())
+		logger.Auth5gAkaComfirmLog.Infof("XresStar = %s", authenticationVector.Av5GHeAka.GetXresStar())
 
 		// Derive Kseaf from Kausf
-		Kausf := authInfoResult.AuthenticationVector.Av5GHeAka.GetKausf()
+		Kausf := authenticationVector.Av5GHeAka.GetKausf()
 		ausfDecode, err := hex.DecodeString(Kausf)
 		if err != nil {
 			logger.Auth5gAkaComfirmLog.Warnf("AUSF decode failed: %+v", err)
@@ -295,12 +296,12 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 			logger.Auth5gAkaComfirmLog.Error(err)
 			return nil, "", utils.ProblemDetailsWithCause("AV generation problem", http.StatusInternalServerError, "Failed to derive Kseaf", AV_GENERATION_PROBLEM_ERROR)
 		}
-		ausfUeContext.XresStar = authInfoResult.AuthenticationVector.Av5GHeAka.GetXresStar()
+		ausfUeContext.XresStar = authenticationVector.Av5GHeAka.GetXresStar()
 		ausfUeContext.Kausf = Kausf
 		ausfUeContext.Kseaf = hex.EncodeToString(Kseaf)
-		ausfUeContext.Rand = authInfoResult.AuthenticationVector.Av5GHeAka.GetRand()
+		ausfUeContext.Rand = authenticationVector.Av5GHeAka.GetRand()
 
-		av5gAka := models.NewAv5gAka(authInfoResult.AuthenticationVector.Av5GHeAka.GetRand(), hxresStar, authInfoResult.AuthenticationVector.Av5GHeAka.GetAutn())
+		av5gAka := models.NewAv5gAka(authenticationVector.Av5GHeAka.GetRand(), hxresStar, authenticationVector.Av5GHeAka.GetAutn())
 		av5gAkaCtx := models.UEAuthenticationCtx5gAuthData{
 			Av5gAka: av5gAka,
 		}
@@ -311,20 +312,20 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 		linkName = "eap-session"
 		putLink += "/eap-session"
 
-		if authInfoResult.AuthenticationVector == nil || authInfoResult.AuthenticationVector.AvEapAkaPrime == nil {
+		if authenticationVector == nil || authenticationVector.AvEapAkaPrime == nil {
 			logger.UeAuthPostLog.Warnln("UDM returned no EAP-AKA' vector")
 			return nil, "", utils.ProblemDetailsWithCause("AV generation problem", http.StatusInternalServerError, "", AV_GENERATION_PROBLEM_ERROR)
 		}
 
 		identity := eapAkaIdentityFromSupi(ueid)
-		ikPrime := authInfoResult.AuthenticationVector.AvEapAkaPrime.GetIkPrime()
-		ckPrime := authInfoResult.AuthenticationVector.AvEapAkaPrime.GetCkPrime()
-		RAND := authInfoResult.AuthenticationVector.AvEapAkaPrime.GetRand()
-		AUTN := authInfoResult.AuthenticationVector.AvEapAkaPrime.GetAutn()
-		XRES := authInfoResult.AuthenticationVector.AvEapAkaPrime.GetXres()
+		ikPrime := authenticationVector.AvEapAkaPrime.GetIkPrime()
+		ckPrime := authenticationVector.AvEapAkaPrime.GetCkPrime()
+		RAND := authenticationVector.AvEapAkaPrime.GetRand()
+		AUTN := authenticationVector.AvEapAkaPrime.GetAutn()
+		XRES := authenticationVector.AvEapAkaPrime.GetXres()
 		ausfUeContext.XRES = XRES
 
-		ausfUeContext.Rand = authInfoResult.AuthenticationVector.AvEapAkaPrime.GetRand()
+		ausfUeContext.Rand = authenticationVector.AvEapAkaPrime.GetRand()
 
 		K_encr, K_aut, K_re, MSK, EMSK, err := eapAkaPrimePrf(ikPrime, ckPrime, identity)
 		if err != nil {
@@ -408,8 +409,8 @@ func UeAuthPostRequestProcedure(updateAuthenticationInfo models.AuthenticationIn
 		uEAuthenticationCtx5gAuthData := models.StringAsUEAuthenticationCtx5gAuthData(new(base64.StdEncoding.EncodeToString(encodedPktAfterMAC)))
 		responseBody.SetVar5gAuthData(uEAuthenticationCtx5gAuthData)
 	default:
-		logger.UeAuthPostLog.Warnf("unsupported auth type: %s", authInfoResult.AuthType)
-		return nil, "", utils.ProblemDetailsWithCause("Upstream server error", http.StatusInternalServerError, fmt.Sprintf("unsupported auth type: %s", authInfoResult.AuthType), UPSTREAM_SERVER_ERROR)
+		logger.UeAuthPostLog.Warnf("unsupported auth type: %s", authInfoResult.GetAuthType())
+		return nil, "", utils.ProblemDetailsWithCause("Upstream server error", http.StatusInternalServerError, fmt.Sprintf("unsupported auth type: %s", authInfoResult.GetAuthType()), UPSTREAM_SERVER_ERROR)
 	}
 
 	ausf_context.AddAusfUeContextToPool(ausfUeContext)
