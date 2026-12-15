@@ -219,10 +219,10 @@ func newUdmService(name models.ServiceName, ipv4 string) models.NFService {
 		Scheme:      models.URISCHEME_HTTPS,
 	}
 	if ipv4 != "" {
-		svc.IpEndPoints = []models.IpEndPoint{{
+		svc.SetIpEndPoints([]models.IpEndPoint{{
 			Ipv4Address: new(ipv4),
 			Port:        new(int32(8090)),
-		}}
+		}})
 	}
 	return svc
 }
@@ -606,7 +606,7 @@ func TestCreateSubscriptionFail(t *testing.T) {
 				return &parameters[i].nrfSubscriptionData, parameters[i].subscriptionProblem, parameters[i].subscriptionError
 			}
 			_, err := consumer.SendNfDiscoveryToNrf(context.Background(), "testNRFUri", nfTypeUDM, "AUSF", configureSearchUDMRequest)
-			val, _ := ausfContext.GetSelf().NfStatusSubscriptions.Load(udmProfile.NfInstanceId)
+			val, _ := ausfContext.GetSelf().NfStatusSubscriptions.Load(udmProfile.GetNfInstanceId())
 			if val != parameters[i].expectedSubscriptionId {
 				t.Errorf("Subscription ID mismatch. got = %v, want = %v (Correct Subscription ID is not stored in the AUSF context)",
 					val, parameters[i].expectedSubscriptionId)
@@ -621,7 +621,7 @@ func TestCreateSubscriptionFail(t *testing.T) {
 					callCountSendCreateSubscription, parameters[i].expectedCallCountSendCreateSubscription)
 			}
 			callCountSendCreateSubscription = 0
-			ausfContext.GetSelf().NfStatusSubscriptions.Delete(udmProfile.NfInstanceId)
+			ausfContext.GetSelf().NfStatusSubscriptions.Delete(udmProfile.GetNfInstanceId())
 		})
 	}
 }

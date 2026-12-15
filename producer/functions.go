@@ -408,7 +408,7 @@ func GetUdmUrl(nrfUri string) string {
 	if err != nil {
 		logger.UeAuthPostLog.Errorln("[Search UDM UEAU] ", err.Error())
 	}
-	if res == nil || len(res.NfInstances) == 0 {
+	if res == nil || len(res.GetNfInstances()) == 0 {
 		directRes, directErr := consumer.SendNfDiscoveryToNrf(context.Background(), nrfUri, models.NFTYPE_UDM, models.NFTYPE_AUSF, configureSearchUDMRequest)
 		if directErr != nil {
 			logger.UeAuthPostLog.Errorln("[Direct Search UDM UEAU] ", directErr.Error())
@@ -417,8 +417,8 @@ func GetUdmUrl(nrfUri string) string {
 			res = directRes
 		}
 	}
-	if res != nil && len(res.NfInstances) > 0 {
-		for _, udmInstance := range res.NfInstances {
+	if res != nil && len(res.GetNfInstances()) > 0 {
+		for _, udmInstance := range res.GetNfInstances() {
 			for _, ueauService := range discoveredNfServices(udmInstance) {
 				if ueauService.GetServiceName() != models.SERVICENAME_NUDM_UEAU {
 					continue
@@ -429,7 +429,7 @@ func GetUdmUrl(nrfUri string) string {
 					udmUrlMu.Unlock()
 					return *apiPrefix
 				}
-				for _, ueauEndPoint := range ueauService.IpEndPoints {
+				for _, ueauEndPoint := range ueauService.GetIpEndPoints() {
 					if ueauEndPoint.GetIpv4Address() == "" || ueauEndPoint.GetPort() == 0 {
 						continue
 					}
