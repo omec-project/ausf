@@ -55,7 +55,9 @@ func NfSubscriptionStatusNotifyProcedure(ctx context.Context, notificationData m
 		}
 		if subscriptionId, ok := ausfContext.GetSelf().NfStatusSubscriptions.Load(nfInstanceId); ok {
 			logger.ConsumerLog.Debugf("SubscriptionId of nfInstance %v is %v", nfInstanceId, subscriptionId.(string))
-			problemDetails, err := consumer.SendRemoveSubscription(ctx, subscriptionId.(string))
+			removeCtx, cancel := context.WithTimeout(ctx, nrfRequestTimeout)
+			problemDetails, err := consumer.SendRemoveSubscription(removeCtx, subscriptionId.(string))
+			cancel()
 			if problemDetails != nil {
 				logger.ConsumerLog.Errorf("remove NF Subscription Failed Problem[%+v]", problemDetails)
 			} else if err != nil {

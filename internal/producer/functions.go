@@ -61,8 +61,14 @@ var (
 
 // udmRequestTimeout bounds each request the AUSF sends to the UDM. The Nudm clients have no HTTP timeout of their
 // own, so without it a UDM that never answers would hold the AMF's request open. The value is
-// implementation-specific: it leaves room for NRF discovery plus one UDM call within the AMF's 30 s per-request limit.
+// implementation-specific: together with nrfRequestTimeout it leaves room for UDM discovery plus one UDM call within
+// the AMF's 30 s per-request limit.
 var udmRequestTimeout = 10 * time.Second
+
+// nrfRequestTimeout bounds the NRF requests the AUSF makes while serving a request: UDM discovery (the NRF cache
+// lookup, the subscriptions it creates and the direct-search fallback share one deadline) and the removal of an NF
+// status subscription. The NRF clients have no HTTP timeout of their own and incoming requests carry no deadline.
+var nrfRequestTimeout = 10 * time.Second
 
 // udmWriteContext returns the context for a request that records state in the UDM (auth result confirmation or
 // removal). By then the AUSF has already changed its own state, so the request must not be cancelled when the AMF
@@ -416,6 +422,8 @@ func GetUdmUrl(ctx context.Context, nrfUri string) string {
 		return cached
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, nrfRequestTimeout)
+	defer cancel()
 	udmUrl := "https://localhost:29503" // default
 	configureSearchUDMRequest := func(request Nnrf_NFDiscovery.ApiSearchNFInstancesRequest) Nnrf_NFDiscovery.ApiSearchNFInstancesRequest {
 		return request.ServiceNames([]models.ServiceName{models.SERVICENAME_NUDM_UEAU})
